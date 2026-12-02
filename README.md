@@ -4,6 +4,8 @@ Welcome to the **Custom TCP Chat Architecture**! This is a fully functional, mul
 
 Instead of relying on high-level networking libraries (like WebSockets, Netty, or Spring Boot) that hide the heavy lifting, this project was designed from the ground up to handle raw TCP sockets directly. It demonstrates a deep understanding of low-level networking, thread synchronization, memory management, and modern protocol design.
 
+> **Try the 1-Click Client:** Download `ChatClient-v1.0.zip` from [GitHub Releases](https://github.com/Varnit-jain123/Custom_TCP_ChatApp/releases/latest), extract it, and run `run-client.bat` (requires Java).
+
 ## ✨ The Core Philosophy
 
 When dealing with raw `InputStream` and `OutputStream` in Java, developers often run into the "Read-Ahead Buffer" problem. If you mix character reading with raw byte reading, bytes get stolen from the stream, corrupting the data.
@@ -76,6 +78,14 @@ java -cp ".;lib/*" chatapp.client.ChatClientApp
 ---
 
 ## 📂 Project Architecture
+
+```mermaid
+flowchart LR
+    C["Swing Client (ChatClientApp)"] -->|Reads server.host| CFG["config.properties"]
+    C -->|Dual TCP 5050 & 4040| DNS["DuckDNS (mychatserver123.duckdns.org)"]
+    DNS -->|Resolves Public IP| EC2["AWS EC2 Docker (HeadlessChatServerApp)"]
+    C -.->|Fallback if unreachable| LOC["Local Server (localhost)"]
+```
 
 The codebase is modularized like a professional enterprise application:
 * **`chatapp.core`**: The low-level networking engine (`PipeLines`, `Server`, `Client`, `Job`). It doesn't know anything about "chatting"—it just guarantees bytes are moved safely.
