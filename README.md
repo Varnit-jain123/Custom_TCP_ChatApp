@@ -32,6 +32,9 @@ The client side features a beautifully designed, single-window UI using Java Swi
 * **Dynamic Sidebar:** A real-time list of online users on the right side.
 * **CardLayout Engine:** When you double-click a user (or when they message you), their chat box seamlessly pops up in the center of the screen without opening annoying new windows. It preserves your entire chat history perfectly as you swap between conversations.
 
+### 6. Dynamic DNS (DuckDNS) & Automatic Local Fallback
+Instead of hardcoding dynamic AWS EC2 IP addresses in source code, the client reads `server.host` from `config.properties` at startup (configured with DuckDNS: `mychatserver123.duckdns.org`). If `config.properties` is missing/empty or the remote host is unreachable, `ChatClientApp` automatically falls back to `localhost` so local testing works out of the box without recompiling.
+
 ---
 
 ## ☁️ Live on the Cloud (AWS)
@@ -68,7 +71,7 @@ javac -cp ".;lib/*" chatapp/core/*.java chatapp/shared/*.java chatapp/client/*.j
 java -cp ".;lib/*" chatapp.client.ChatClientApp
 ```
 
-*(By default, the client attempts to connect to `localhost`. If you are hosting the Docker server on your AWS cloud VM, make sure to change `"localhost"` in `ChatClientApp.java` to your VM's public IP address before compiling).*
+*(By default, the client reads `server.host` from `config.properties`—set to `mychatserver123.duckdns.org` for the AWS EC2 server—and automatically falls back to `localhost` if `config.properties` is missing or the remote host is unreachable. You can also edit `config.properties` or type any host/IP directly in the login window without recompiling).*
 
 ---
 

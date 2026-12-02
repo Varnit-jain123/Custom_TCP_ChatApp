@@ -24,17 +24,40 @@ public class ChatClientApp implements Application {
     private CardLayout cardLayout;
     private HashMap<String, ChatPanel> chatPanels = new HashMap<>();
 
+    private static final String DEFAULT_SERVER_HOST = "localhost";
+    private String serverHost = DEFAULT_SERVER_HOST;
+
     public ChatClientApp() {
-        // client = new Client(this, "localhost", 5050, 4040);
-        client = new Client(this, "13.234.113.178", 5050, 4040);
+        serverHost = loadServerHostFromConfig();
         showLoginUI();
+    }
+
+    private String loadServerHostFromConfig() {
+        try {
+            java.io.File configFile = new java.io.File("config.properties");
+            if (configFile.exists()) {
+                java.util.Properties props = new java.util.Properties();
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(configFile)) {
+                    props.load(fis);
+                    String host = props.getProperty("server.host");
+                    if (host != null && !host.trim().isEmpty()) {
+                        return host.trim();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return DEFAULT_SERVER_HOST;
     }
 
     private void showLoginUI() {
         loginFrame = new JFrame("Chat Login");
-        loginFrame.setSize(300, 200);
+        loginFrame.setSize(340, 240);
         loginFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        loginFrame.setLayout(new GridLayout(3, 2, 5, 5));
+        loginFrame.setLayout(new GridLayout(4, 2, 5, 5));
+
+        loginFrame.add(new JLabel("  Server Host/IP:"));
+        JTextField txtHost = new JTextField(serverHost);
+        loginFrame.add(txtHost);
 
         loginFrame.add(new JLabel("  Username:"));
         JTextField txtUser = new JTextField();
@@ -50,8 +73,24 @@ public class ChatClientApp implements Application {
 
         btnLogin.addActionListener(e -> {
             try {
-                if (client == null || pendingLoginJobId == null) {
-                    client.connect();
+                String host = txtHost.getText().trim();
+                if (host.isEmpty()) host = DEFAULT_SERVER_HOST;
+                if (client == null || !serverHost.equals(host)) {
+                    serverHost = host;
+                    client = new Client(this, serverHost, 5050, 4040);
+                }
+                if (pendingLoginJobId == null) {
+                    try {
+                        client.connect();
+                    } catch (Exception connectEx) {
+                        if (DEFAULT_SERVER_HOST.equalsIgnoreCase(serverHost)) {
+                            throw connectEx;
+                        }
+                        serverHost = DEFAULT_SERVER_HOST;
+                        txtHost.setText(serverHost);
+                        client = new Client(this, serverHost, 5050, 4040);
+                        client.connect();
+                    }
                 }
                 this.username = txtUser.getText();
                 String pass = new String(txtPass.getPassword());
@@ -67,6 +106,7 @@ public class ChatClientApp implements Application {
             } catch (Exception ex) {
                 JOptionPane.showMessageDialog(loginFrame, "Connection Failed: " + ex.getMessage());
                 btnLogin.setEnabled(true);
+                client = null;
             }
         });
 

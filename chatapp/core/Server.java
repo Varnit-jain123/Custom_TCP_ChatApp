@@ -1,4 +1,5 @@
 package chatapp.core;
+
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -31,7 +32,7 @@ public class Server {
         try {
             serverSocket1 = new ServerSocket(5050);
             serverSocket2 = new ServerSocket(4040);
-            
+
             threadForServerSocket1 = new Thread(() -> {
                 while (true) {
                     try {
@@ -43,7 +44,8 @@ public class Server {
                         while (true) {
                             i++;
                             x = inputStream.read();
-                            if (x == '#' || i == 10) break;
+                            if (x == '#' || i == 10)
+                                break;
                             stringBuffer.append((char) x);
                         }
                         if (x != '#' || !stringBuffer.toString().equals("CONNECT")) {
@@ -53,7 +55,7 @@ public class Server {
                             continue;
                         }
                         String id = UUID.randomUUID().toString();
-                        Object[] objects = new Object[]{socket, inputStream, outputStream};
+                        Object[] objects = new Object[] { socket, inputStream, outputStream };
                         socketStreams.put(id, objects);
                         outputStream.write((id + "#").getBytes());
                         outputStream.flush();
@@ -75,7 +77,8 @@ public class Server {
                         while (true) {
                             i++;
                             x = inputStream.read();
-                            if (x == '#' || i == 100) break;
+                            if (x == '#' || i == 100)
+                                break;
                             stringBuffer.append((char) x);
                         }
                         if (x != '#') {
@@ -93,7 +96,8 @@ public class Server {
                             continue;
                         }
                         socketStreams.remove(id);
-                        PipeLine2Send pipeLine2Send = new PipeLine2Send(application, id, socket, inputStream, outputStream);
+                        PipeLine2Send pipeLine2Send = new PipeLine2Send(application, id, socket, inputStream,
+                                outputStream);
                         PipeLine2Receive pipeLine2Receive = new PipeLine2Receive(application, id, (Socket) objects[0],
                                 (InputStream) objects[1], (OutputStream) objects[2]);
                         PipeLines pipeLines = new PipeLines();
@@ -104,7 +108,7 @@ public class Server {
                         pipeLine2Receive.start();
                         outputStream.write("CONNECTED#".getBytes());
                         outputStream.flush();
-                        application.onConnected(id);
+                        application.onConnected(id); // ID represent client id
                     } catch (Exception e) {
                         e.printStackTrace();
                     }
