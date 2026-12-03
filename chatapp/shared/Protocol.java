@@ -9,4 +9,6 @@ public class Protocol {
     public static final String REGISTER_FAIL = "REGISTER_FAIL"; // REGISTER_FAIL#reason
     public static final String ONLINE_USERS = "ONLINE_USERS"; // ONLINE_USERS#user1,user2...
     public static final String CHAT = "CHAT"; // CHAT#toUser#msg OR CHAT#fromUser#msg
+    public static final String GET_HISTORY = "GET_HISTORY";
+    public static final String CHAT_HISTORY = "CHAT_HISTORY";
 }

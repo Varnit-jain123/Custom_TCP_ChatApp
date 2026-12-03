@@ -26,7 +26,7 @@ public class HeadlessChatServerApp implements Application {
     private void broadcastOnlineUsers() {
         Message m = new Message();
         m.type = Protocol.ONLINE_USERS;
-        m.userList = new ArrayList<>(onlineUsers);
+        m.userList = userStore.buildUserStatusList(onlineUsers);
         byte[] data = gson.toJson(m).getBytes();
         for (String cid : connectionIdToUsername.keySet()) {
             server.sendData(cid, data);
@@ -71,18 +71,30 @@ public class HeadlessChatServerApp implements Application {
                 if (err == null) {
                     response.type = Protocol.REGISTER_SUCCESS;
                     response.content = "Account created successfully";
+                    broadcastOnlineUsers();
                 } else {
                     response.type = Protocol.REGISTER_FAIL;
                     response.content = err;
                 }
                 return gson.toJson(response).getBytes();
+            } else if (msg.type.equals(Protocol.GET_HISTORY)) {
+                String currentUser = connectionIdToUsername.get(id);
+                Message response = new Message();
+                response.type = Protocol.CHAT_HISTORY;
+                response.recipient = msg.recipient;
+                response.history = userStore.getChatHistory(currentUser, msg.recipient);
+                return gson.toJson(response).getBytes();
             } else if (msg.type.equals(Protocol.CHAT)) {
+                String sender = connectionIdToUsername.get(id);
                 String toUser = msg.recipient;
-                String toCid = usernameToConnectionId.get(toUser);
-                if (toCid != null) {
-                    msg.sender = connectionIdToUsername.get(id); // Ensure correct sender
-                    String payload = gson.toJson(msg);
-                    server.sendData(toCid, payload.getBytes());
+                if (sender != null && toUser != null && msg.content != null) {
+                    userStore.saveMessage(sender, toUser, msg.content);
+                    String toCid = usernameToConnectionId.get(toUser);
+                    if (toCid != null) {
+                        msg.sender = sender; // Ensure correct sender
+                        String payload = gson.toJson(msg);
+                        server.sendData(toCid, payload.getBytes());
+                    }
                 }
             }
         } catch (Exception e) {

@@ -9,6 +9,7 @@ public class Message {
     public String content;
     public String password;
     public List<String> userList;
+    public List<Message> history;
     
     // Default constructor for GSON
     public Message() {}

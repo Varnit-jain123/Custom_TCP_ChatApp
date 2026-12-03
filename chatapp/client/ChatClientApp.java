@@ -15,6 +15,7 @@ public class ChatClientApp implements Application {
     private String username;
     private String pendingLoginJobId;
     private String pendingRegisterJobId;
+    private Set<String> pendingHistoryJobIds = Collections.synchronizedSet(new HashSet<>());
     private String pendingRegisterUser;
     private String pendingRegisterPass;
     private Gson gson = new Gson();
@@ -205,7 +206,7 @@ public class ChatClientApp implements Application {
         JPanel sidebarPanel = new JPanel(new BorderLayout());
         sidebarPanel.setPreferredSize(new Dimension(200, 0));
 
-        JLabel lblOnline = new JLabel("Online Users", SwingConstants.CENTER);
+        JLabel lblOnline = new JLabel("Users", SwingConstants.CENTER);
         lblOnline.setFont(new Font("Arial", Font.BOLD, 14));
         lblOnline.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
         sidebarPanel.add(lblOnline, BorderLayout.NORTH);
@@ -219,7 +220,7 @@ public class ChatClientApp implements Application {
                 if (evt.getClickCount() == 2) {
                     String selectedUser = onlineList.getSelectedValue();
                     if (selectedUser != null) {
-                        openChatView(selectedUser);
+                        openChatView(extractUsername(selectedUser));
                     }
                 }
             }
@@ -242,11 +243,27 @@ public class ChatClientApp implements Application {
         mainFrame.setVisible(true);
     }
 
+    private String extractUsername(String listEntry) {
+        return listEntry.replace(" (online)", "").replace(" (offline)", "").trim();
+    }
+
+    private void requestChatHistory(String remoteUser) {
+        if (client == null || !connected) return;
+        Message m = new Message();
+        m.type = Protocol.GET_HISTORY;
+        m.recipient = remoteUser;
+        String jobId = client.sendData(gson.toJson(m).getBytes());
+        if (jobId != null) {
+            pendingHistoryJobIds.add(jobId);
+        }
+    }
+
     private void openChatView(String remoteUser) {
         if (!chatPanels.containsKey(remoteUser)) {
             ChatPanel cp = new ChatPanel(remoteUser);
             chatPanels.put(remoteUser, cp);
             chatCardPanel.add(cp, remoteUser);
+            requestChatHistory(remoteUser);
         }
         cardLayout.show(chatCardPanel, remoteUser);
     }
@@ -262,7 +279,8 @@ public class ChatClientApp implements Application {
                     onlineListModel.clear();
                     if (msg.userList != null) {
                         for (String u : msg.userList) {
-                            if (!u.equals(username) && !u.isEmpty()) {
+                            String clean = extractUsername(u);
+                            if (!clean.equals(username) && !clean.isEmpty()) {
                                 onlineListModel.addElement(u);
                             }
                         }
@@ -276,8 +294,10 @@ public class ChatClientApp implements Application {
                         ChatPanel cp = new ChatPanel(fromUser);
                         chatPanels.put(fromUser, cp);
                         chatCardPanel.add(cp, fromUser);
+                        requestChatHistory(fromUser);
+                    } else {
+                        chatPanels.get(fromUser).appendMessage(fromUser, text);
                     }
-                    chatPanels.get(fromUser).appendMessage(fromUser, text);
                     cardLayout.show(chatCardPanel, fromUser);
                 });
             }
@@ -333,6 +353,21 @@ public class ChatClientApp implements Application {
                 e.printStackTrace();
             }
             pendingRegisterJobId = null;
+        } else if (pendingHistoryJobIds.remove(id)) {
+            try {
+                String response = new String(bytes);
+                Message msg = gson.fromJson(response, Message.class);
+                if (msg != null && Protocol.CHAT_HISTORY.equals(msg.type) && msg.recipient != null) {
+                    SwingUtilities.invokeLater(() -> {
+                        ChatPanel cp = chatPanels.get(msg.recipient);
+                        if (cp != null) {
+                            cp.setHistory(msg.history);
+                        }
+                    });
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
     }
 
@@ -406,6 +441,16 @@ public class ChatClientApp implements Application {
 
         public void appendMessage(String sender, String msg) {
             txtHistory.append(sender + ": " + msg + "\n");
+            txtHistory.setCaretPosition(txtHistory.getDocument().getLength());
+        }
+
+        public void setHistory(java.util.List<Message> history) {
+            txtHistory.setText("");
+            if (history == null) return;
+            for (Message m : history) {
+                String label = username.equals(m.sender) ? "Me" : m.sender;
+                txtHistory.append(label + ": " + m.content + "\n");
+            }
             txtHistory.setCaretPosition(txtHistory.getDocument().getLength());
         }
     }
