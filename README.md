@@ -4,7 +4,7 @@ Welcome to the **Custom TCP Chat Architecture**! This is a fully functional, mul
 
 Instead of relying on high-level networking libraries (like WebSockets, Netty, or Spring Boot) that hide the heavy lifting, this project was designed from the ground up to handle raw TCP sockets directly. It demonstrates a deep understanding of low-level networking, thread synchronization, memory management, and modern protocol design.
 
-> **Try the 1-Click Client:** Download `ChatClient-v1.0.zip` from [GitHub Releases](https://github.com/Varnit-jain123/Custom_TCP_ChatApp/releases/latest), extract it, and run `run-client.bat` (requires Java).
+> **Try the 1-Click Client:** Download `ChatClient-v1.1.zip` from [GitHub Releases](https://github.com/Varnit-jain123/Custom_TCP_ChatApp/releases/latest), extract it, and run `run-client.bat` (requires Java).
 
 ## ✨ The Core Philosophy
 
@@ -35,7 +35,13 @@ The client side features a beautifully designed, single-window UI using Java Swi
 * **CardLayout Engine:** When you double-click a user (or when they message you), their chat box seamlessly pops up in the center of the screen without opening annoying new windows. It preserves your entire chat history perfectly as you swap between conversations.
 
 ### 6. Dynamic DNS (DuckDNS) & Automatic Local Fallback
-Instead of hardcoding dynamic AWS EC2 IP addresses in source code, the client reads `server.host` from `config.properties` at startup (configured with DuckDNS: `mychatserver123.duckdns.org`). If `config.properties` is missing/empty or the remote host is unreachable, `ChatClientApp` automatically falls back to `localhost` so local testing works out of the box without recompiling.
+Instead of hardcoding dynamic AWS EC2 IP addresses in source code, the client reads `server.host` from `config.properties` at startup (configured with DuckDNS: `mychatserver123.duckdns.org`). If `config.properties` is missing/empty or the remote host is unreachable (within a 3-second connect timeout), `ChatClientApp` automatically falls back to `localhost` so local testing works out of the box without recompiling.
+
+### 7. MySQL User Registration, Chat History & Offline Messaging
+Instead of static file-only credentials, the server uses a shared MySQL store (`UserStore`) via JDBC with `PreparedStatement`:
+* **Dynamic Registration:** New users can sign up directly from the **Register** dialog on the login screen (`REGISTER` / `REGISTER_SUCCESS` / `REGISTER_FAIL`).
+* **Online & Offline Presence:** The sidebar displays all registered users with real-time `(online)` / `(offline)` status.
+* **Persistent Chat History & Offline Messages:** Every message is persisted in MySQL (`messages` table). Opening any user's chat loads full conversation history (`GET_HISTORY` / `CHAT_HISTORY`), and messages sent to offline users are stored for when they log back in.
 
 ---
 
@@ -53,14 +59,14 @@ It is a fully realized, production-ready, global architecture!
 
 If you want to run the code manually to test changes or host the server on your own computer, you have two options for the server:
 
-### 1. Start the Server (via Docker)
-The easiest way to run the server locally is to just pull the Docker image!
+### 1. Start the Server + MySQL (via Docker Compose)
+The easiest way to run the server with MySQL is via `docker-compose.yml`:
 ```powershell
-docker run -p 5050:5050 -p 4040:4040 varnitjaintj/chatapp-server:latest
+docker compose up -d
 ```
 
 ### 2. Start the Server (via Source Code)
-If you'd rather compile the code manually to see the GUI server version:
+Copy `db.properties.example` to `db.properties`, set your local MySQL password, then compile and run:
 ```powershell
 javac -cp ".;lib/*" chatapp/core/*.java chatapp/shared/*.java chatapp/server/*.java
 java -cp ".;lib/*" chatapp.server.ChatServerApp
@@ -84,13 +90,14 @@ flowchart LR
     C["Swing Client (ChatClientApp)"] -->|Reads server.host| CFG["config.properties"]
     C -->|Dual TCP 5050 & 4040| DNS["DuckDNS (mychatserver123.duckdns.org)"]
     DNS -->|Resolves Public IP| EC2["AWS EC2 Docker (HeadlessChatServerApp)"]
+    EC2 -->|JDBC| DB["MySQL 8.0 (users & messages)"]
     C -.->|Fallback if unreachable| LOC["Local Server (localhost)"]
 ```
 
 The codebase is modularized like a professional enterprise application:
 * **`chatapp.core`**: The low-level networking engine (`PipeLines`, `Server`, `Client`, `Job`). It doesn't know anything about "chatting"—it just guarantees bytes are moved safely.
 * **`chatapp.shared`**: Contains the protocol definitions and the JSON `Message` class used to route data cleanly.
-* **`chatapp.server`**: The application layer that authenticates credentials against `data.d`, tracks who is online, and routes messages.
+* **`chatapp.server`**: The application layer (`ChatServerApp`, `HeadlessChatServerApp`, `UserStore`) that manages MySQL authentication/registration, user presence, message persistence, and routing.
 * **`chatapp.client`**: The presentation layer that handles the Swing GUI, user inputs, and renders the chat boxes seamlessly on the EDT.
 
 ---
