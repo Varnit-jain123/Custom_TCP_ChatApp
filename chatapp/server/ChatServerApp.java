@@ -11,7 +11,7 @@ import java.util.*;
 
 public class ChatServerApp extends JFrame implements Application {
     private Server server;
-    private HashMap<String, String> userCredentials = new HashMap<>();
+    private UserStore userStore = new UserStore();
     private HashSet<String> onlineUsers = new HashSet<>();
     private HashMap<String, String> connectionIdToUsername = new HashMap<>();
     private HashMap<String, String> usernameToConnectionId = new HashMap<>();
@@ -20,34 +20,11 @@ public class ChatServerApp extends JFrame implements Application {
 
     public ChatServerApp() {
         super("Chat Server");
-        loadData();
+        userStore.init();
         setupUI();
         server = new Server(this);
         server.start();
         System.out.println("Server started.");
-    }
-
-    private void loadData() {
-        try {
-            File f = new File("chatapp/data.d");
-            if (!f.exists())
-                f = new File("data.d");
-            BufferedReader br = new BufferedReader(new FileReader(f));
-            String line;
-            while ((line = br.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty())
-                    continue;
-                String[] parts = line.split(",");
-                if (parts.length == 2) {
-                    userCredentials.put(parts[0], parts[1]);
-                }
-            }
-            br.close();
-            System.out.println("Loaded " + userCredentials.size() + " users.");
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
     }
 
     private void setupUI() {
@@ -100,8 +77,8 @@ public class ChatServerApp extends JFrame implements Application {
                 String user = msg.sender;
                 String pass = msg.password;
                 Message response = new Message();
-                
-                if (userCredentials.containsKey(user) && userCredentials.get(user).equals(pass)) {
+
+                if (userStore.authenticate(user, pass)) {
                     if (onlineUsers.contains(user)) {
                         response.type = Protocol.LOGIN_FAIL;
                         response.content = "Already logged in";
@@ -112,7 +89,7 @@ public class ChatServerApp extends JFrame implements Application {
                     usernameToConnectionId.put(user, id);
                     updateOnlineList();
                     broadcastOnlineUsers();
-                    
+
                     response.type = Protocol.LOGIN_SUCCESS;
                     return gson.toJson(response).getBytes();
                 } else {
@@ -120,6 +97,17 @@ public class ChatServerApp extends JFrame implements Application {
                     response.content = "Invalid credentials";
                     return gson.toJson(response).getBytes();
                 }
+            } else if (msg.type.equals(Protocol.REGISTER)) {
+                Message response = new Message();
+                String err = userStore.registerUser(msg.sender, msg.password);
+                if (err == null) {
+                    response.type = Protocol.REGISTER_SUCCESS;
+                    response.content = "Account created successfully";
+                } else {
+                    response.type = Protocol.REGISTER_FAIL;
+                    response.content = err;
+                }
+                return gson.toJson(response).getBytes();
             } else if (msg.type.equals(Protocol.CHAT)) {
                 String toUser = msg.recipient;
                 String toCid = usernameToConnectionId.get(toUser);

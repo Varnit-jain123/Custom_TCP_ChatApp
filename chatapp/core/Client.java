@@ -27,7 +27,8 @@ public class Client {
 
     public void connect() throws ConnectionException {
         try {
-            socket2Send = new Socket(server, portNumber1);
+            socket2Send = new Socket();
+            socket2Send.connect(new InetSocketAddress(server, portNumber1), 3000);
             InputStream inputStream1 = socket2Send.getInputStream();
             OutputStream outputStream1 = socket2Send.getOutputStream();
             String request = "CONNECT#";
@@ -42,7 +43,8 @@ public class Client {
             }
             String clientId = stringBuffer.toString();
 
-            socket2Receive = new Socket(server, portNumber2);
+            socket2Receive = new Socket();
+            socket2Receive.connect(new InetSocketAddress(server, portNumber2), 3000);
             InputStream inputStream2 = socket2Receive.getInputStream();
             OutputStream outputStream2 = socket2Receive.getOutputStream();
             request = clientId + "#";

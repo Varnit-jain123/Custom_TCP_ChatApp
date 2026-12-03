@@ -11,13 +11,23 @@ import java.util.*;
 
 public class ChatClientApp implements Application {
     private Client client;
+    private boolean connected = false;
     private String username;
     private String pendingLoginJobId;
+    private String pendingRegisterJobId;
+    private String pendingRegisterUser;
+    private String pendingRegisterPass;
     private Gson gson = new Gson();
 
     // UI Elements
     private JFrame loginFrame;
     private JFrame mainFrame;
+    private JButton btnLogin;
+    private JTextField txtLoginHost;
+    private JTextField txtLoginUser;
+    private JPasswordField txtLoginPass;
+    private JDialog registerDialog;
+    private JButton btnCreateAccount;
     private DefaultListModel<String> onlineListModel = new DefaultListModel<>();
     private JList<String> onlineList;
     private JPanel chatCardPanel;
@@ -49,51 +59,61 @@ public class ChatClientApp implements Application {
         return DEFAULT_SERVER_HOST;
     }
 
+    private void ensureConnected() throws Exception {
+        String host = txtLoginHost.getText().trim();
+        if (host.isEmpty()) host = DEFAULT_SERVER_HOST;
+        if (client == null || !serverHost.equals(host)) {
+            serverHost = host;
+            client = new Client(this, serverHost, 5050, 4040);
+            connected = false;
+        }
+        if (!connected) {
+            try {
+                client.connect();
+                connected = true;
+            } catch (Exception connectEx) {
+                if (DEFAULT_SERVER_HOST.equalsIgnoreCase(serverHost)) {
+                    throw connectEx;
+                }
+                serverHost = DEFAULT_SERVER_HOST;
+                txtLoginHost.setText(serverHost);
+                client = new Client(this, serverHost, 5050, 4040);
+                client.connect();
+                connected = true;
+            }
+        }
+    }
+
     private void showLoginUI() {
         loginFrame = new JFrame("Chat Login");
-        loginFrame.setSize(340, 240);
+        loginFrame.setSize(360, 240);
         loginFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         loginFrame.setLayout(new GridLayout(4, 2, 5, 5));
 
         loginFrame.add(new JLabel("  Server Host/IP:"));
-        JTextField txtHost = new JTextField(serverHost);
-        loginFrame.add(txtHost);
+        txtLoginHost = new JTextField(serverHost);
+        loginFrame.add(txtLoginHost);
 
         loginFrame.add(new JLabel("  Username:"));
-        JTextField txtUser = new JTextField();
-        loginFrame.add(txtUser);
+        txtLoginUser = new JTextField();
+        loginFrame.add(txtLoginUser);
 
         loginFrame.add(new JLabel("  Password:"));
-        JPasswordField txtPass = new JPasswordField();
-        loginFrame.add(txtPass);
+        txtLoginPass = new JPasswordField();
+        loginFrame.add(txtLoginPass);
 
-        JButton btnLogin = new JButton("Login");
-        loginFrame.add(new JLabel());
+        JButton btnRegister = new JButton("Register");
+        btnLogin = new JButton("Login");
+        loginFrame.add(btnRegister);
         loginFrame.add(btnLogin);
+
+        btnRegister.addActionListener(e -> showRegisterDialog());
 
         btnLogin.addActionListener(e -> {
             try {
-                String host = txtHost.getText().trim();
-                if (host.isEmpty()) host = DEFAULT_SERVER_HOST;
-                if (client == null || !serverHost.equals(host)) {
-                    serverHost = host;
-                    client = new Client(this, serverHost, 5050, 4040);
-                }
-                if (pendingLoginJobId == null) {
-                    try {
-                        client.connect();
-                    } catch (Exception connectEx) {
-                        if (DEFAULT_SERVER_HOST.equalsIgnoreCase(serverHost)) {
-                            throw connectEx;
-                        }
-                        serverHost = DEFAULT_SERVER_HOST;
-                        txtHost.setText(serverHost);
-                        client = new Client(this, serverHost, 5050, 4040);
-                        client.connect();
-                    }
-                }
-                this.username = txtUser.getText();
-                String pass = new String(txtPass.getPassword());
+                ensureConnected();
+                this.username = txtLoginUser.getText().trim();
+                String pass = new String(txtLoginPass.getPassword());
 
                 Message m = new Message();
                 m.type = Protocol.LOGIN;
@@ -106,12 +126,74 @@ public class ChatClientApp implements Application {
             } catch (Exception ex) {
                 JOptionPane.showMessageDialog(loginFrame, "Connection Failed: " + ex.getMessage());
                 btnLogin.setEnabled(true);
+                connected = false;
                 client = null;
             }
         });
 
         loginFrame.setLocationRelativeTo(null);
         loginFrame.setVisible(true);
+    }
+
+    private void showRegisterDialog() {
+        registerDialog = new JDialog(loginFrame, "New User Registration", true);
+        registerDialog.setSize(340, 220);
+        registerDialog.setLayout(new GridLayout(4, 2, 5, 5));
+
+        registerDialog.add(new JLabel("  New Username:"));
+        JTextField txtNewUser = new JTextField();
+        registerDialog.add(txtNewUser);
+
+        registerDialog.add(new JLabel("  Password:"));
+        JPasswordField txtNewPass = new JPasswordField();
+        registerDialog.add(txtNewPass);
+
+        registerDialog.add(new JLabel("  Confirm Password:"));
+        JPasswordField txtConfirmPass = new JPasswordField();
+        registerDialog.add(txtConfirmPass);
+
+        JButton btnCancel = new JButton("Cancel");
+        btnCreateAccount = new JButton("Create Account");
+        registerDialog.add(btnCancel);
+        registerDialog.add(btnCreateAccount);
+
+        btnCancel.addActionListener(e -> registerDialog.dispose());
+
+        btnCreateAccount.addActionListener(e -> {
+            String newUser = txtNewUser.getText().trim();
+            String newPass = new String(txtNewPass.getPassword());
+            String confirmPass = new String(txtConfirmPass.getPassword());
+
+            if (newUser.isEmpty() || newPass.isEmpty()) {
+                JOptionPane.showMessageDialog(registerDialog, "Username and password are required.");
+                return;
+            }
+            if (!newPass.equals(confirmPass)) {
+                JOptionPane.showMessageDialog(registerDialog, "Passwords do not match.");
+                return;
+            }
+
+            try {
+                ensureConnected();
+                Message m = new Message();
+                m.type = Protocol.REGISTER;
+                m.sender = newUser;
+                m.password = newPass;
+
+                pendingRegisterUser = newUser;
+                pendingRegisterPass = newPass;
+                pendingRegisterJobId = client.sendData(gson.toJson(m).getBytes());
+                btnCreateAccount.setEnabled(false);
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(registerDialog, "Connection Failed: " + ex.getMessage());
+                btnCreateAccount.setEnabled(true);
+                connected = false;
+                client = null;
+            }
+        });
+
+        registerDialog.setLocationRelativeTo(loginFrame);
+        registerDialog.setVisible(true);
     }
 
     private void showMainUI() {
@@ -220,6 +302,7 @@ public class ChatClientApp implements Application {
                         loginFrame.setVisible(false);
                         showMainUI();
                     } else {
+                        btnLogin.setEnabled(true);
                         JOptionPane.showMessageDialog(loginFrame, "Login failed: " + msg.content);
                     }
                 });
@@ -227,6 +310,29 @@ public class ChatClientApp implements Application {
                 e.printStackTrace();
             }
             pendingLoginJobId = null;
+        } else if (id.equals(pendingRegisterJobId)) {
+            try {
+                String response = new String(bytes);
+                Message msg = gson.fromJson(response, Message.class);
+                SwingUtilities.invokeLater(() -> {
+                    if (btnCreateAccount != null) btnCreateAccount.setEnabled(true);
+                    if (msg == null) {
+                        JOptionPane.showMessageDialog(registerDialog, "Error: Received empty response from server.");
+                        return;
+                    }
+                    if (msg.type.equals(Protocol.REGISTER_SUCCESS)) {
+                        if (registerDialog != null) registerDialog.dispose();
+                        txtLoginUser.setText(pendingRegisterUser);
+                        txtLoginPass.setText(pendingRegisterPass);
+                        JOptionPane.showMessageDialog(loginFrame, "Account created! You can now click Login.");
+                    } else {
+                        JOptionPane.showMessageDialog(registerDialog, "Registration failed: " + msg.content);
+                    }
+                });
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            pendingRegisterJobId = null;
         }
     }
 
@@ -237,6 +343,8 @@ public class ChatClientApp implements Application {
     @Override
     public void onDisconnected(String id) {
         System.out.println("Disconnected from server.");
+        connected = false;
+        client = null;
         SwingUtilities.invokeLater(() -> {
             if (mainFrame != null) {
                 JOptionPane.showMessageDialog(mainFrame, "Lost connection to server.");

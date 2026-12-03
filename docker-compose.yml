@@ -1,0 +1,36 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: chatapp-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: chatapp
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-chatapp_root_pass}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-chatapp_root_pass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  chatapp-server:
+    image: varnitjaintj/chatapp-server:latest
+    build: .
+    container_name: chatapp-server
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "5050:5050"
+      - "4040:4040"
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: chatapp
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-chatapp_root_pass}
+
+volumes:
+  mysql_data:

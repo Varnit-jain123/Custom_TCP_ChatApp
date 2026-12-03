@@ -9,7 +9,7 @@ import java.util.*;
 
 public class HeadlessChatServerApp implements Application {
     private Server server;
-    private HashMap<String, String> userCredentials = new HashMap<>();
+    private UserStore userStore = new UserStore();
     private HashSet<String> onlineUsers = new HashSet<>();
     private HashMap<String, String> connectionIdToUsername = new HashMap<>();
     private HashMap<String, String> usernameToConnectionId = new HashMap<>();
@@ -17,31 +17,10 @@ public class HeadlessChatServerApp implements Application {
 
     public HeadlessChatServerApp() {
         System.out.println("Starting Headless Chat Server for Docker...");
-        loadData();
+        userStore.init();
         server = new Server(this);
         server.start();
         System.out.println("Server running on ports 5050 and 4040. Waiting for connections...");
-    }
-
-    private void loadData() {
-        try {
-            File f = new File("chatapp/data.d");
-            if (!f.exists()) f = new File("data.d");
-            BufferedReader br = new BufferedReader(new FileReader(f));
-            String line;
-            while ((line = br.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
-                String[] parts = line.split(",");
-                if (parts.length == 2) {
-                    userCredentials.put(parts[0], parts[1]);
-                }
-            }
-            br.close();
-            System.out.println("Loaded " + userCredentials.size() + " users.");
-        } catch (Exception e) {
-            System.out.println("Failed to load data.d: " + e.getMessage());
-        }
     }
 
     private void broadcastOnlineUsers() {
@@ -64,8 +43,8 @@ public class HeadlessChatServerApp implements Application {
                 String user = msg.sender;
                 String pass = msg.password;
                 Message response = new Message();
-                
-                if (userCredentials.containsKey(user) && userCredentials.get(user).equals(pass)) {
+
+                if (userStore.authenticate(user, pass)) {
                     if (onlineUsers.contains(user)) {
                         System.out.println("User " + user + " attempted to login, but is already logged in.");
                         response.type = Protocol.LOGIN_FAIL;
@@ -77,7 +56,7 @@ public class HeadlessChatServerApp implements Application {
                     usernameToConnectionId.put(user, id);
                     System.out.println("User connected: " + user);
                     broadcastOnlineUsers();
-                    
+
                     response.type = Protocol.LOGIN_SUCCESS;
                     return gson.toJson(response).getBytes();
                 } else {
@@ -86,6 +65,17 @@ public class HeadlessChatServerApp implements Application {
                     response.content = "Invalid credentials";
                     return gson.toJson(response).getBytes();
                 }
+            } else if (msg.type.equals(Protocol.REGISTER)) {
+                Message response = new Message();
+                String err = userStore.registerUser(msg.sender, msg.password);
+                if (err == null) {
+                    response.type = Protocol.REGISTER_SUCCESS;
+                    response.content = "Account created successfully";
+                } else {
+                    response.type = Protocol.REGISTER_FAIL;
+                    response.content = err;
+                }
+                return gson.toJson(response).getBytes();
             } else if (msg.type.equals(Protocol.CHAT)) {
                 String toUser = msg.recipient;
                 String toCid = usernameToConnectionId.get(toUser);
