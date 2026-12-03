@@ -116,6 +116,13 @@ public class ChatServerApp extends JFrame implements Application {
                 response.recipient = msg.recipient;
                 response.history = userStore.getChatHistory(currentUser, msg.recipient);
                 return gson.toJson(response).getBytes();
+            } else if (msg.type.equals(Protocol.CLEAR_CHAT)) {
+                String currentUser = connectionIdToUsername.get(id);
+                userStore.clearChatHistory(currentUser, msg.recipient);
+                Message response = new Message();
+                response.type = Protocol.CLEAR_CHAT_SUCCESS;
+                response.recipient = msg.recipient;
+                return gson.toJson(response).getBytes();
             } else if (msg.type.equals(Protocol.CHAT)) {
                 String sender = connectionIdToUsername.get(id);
                 String toUser = msg.recipient;

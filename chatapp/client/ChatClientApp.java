@@ -1,6 +1,7 @@
 package chatapp.client;
 
 import chatapp.core.*;
+import chatapp.shared.CryptoUtil;
 import chatapp.shared.Protocol;
 import chatapp.shared.Message;
 import com.google.gson.Gson;
@@ -288,7 +289,7 @@ public class ChatClientApp implements Application {
                 });
             } else if (msg.type.equals(Protocol.CHAT)) {
                 String fromUser = msg.sender;
-                String text = msg.content;
+                String text = CryptoUtil.decrypt(msg.content);
                 SwingUtilities.invokeLater(() -> {
                     if (!chatPanels.containsKey(fromUser)) {
                         ChatPanel cp = new ChatPanel(fromUser);
@@ -397,12 +398,19 @@ public class ChatClientApp implements Application {
             this.remoteUser = remoteUser;
             setLayout(new BorderLayout());
 
-            JLabel lblHeader = new JLabel("  Chatting with " + remoteUser);
+            JPanel headerPanel = new JPanel(new BorderLayout());
+            headerPanel.setBackground(new Color(230, 230, 230));
+            headerPanel.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+
+            JLabel lblHeader = new JLabel("Chatting with " + remoteUser);
             lblHeader.setFont(new Font("Arial", Font.BOLD, 14));
-            lblHeader.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-            lblHeader.setOpaque(true);
-            lblHeader.setBackground(new Color(230, 230, 230));
-            add(lblHeader, BorderLayout.NORTH);
+            headerPanel.add(lblHeader, BorderLayout.WEST);
+
+            JButton btnClear = new JButton("Clear Chat");
+            btnClear.addActionListener(e -> clearChat());
+            headerPanel.add(btnClear, BorderLayout.EAST);
+
+            add(headerPanel, BorderLayout.NORTH);
 
             txtHistory = new JTextArea();
             txtHistory.setEditable(false);
@@ -423,6 +431,22 @@ public class ChatClientApp implements Application {
             txtMessage.addActionListener(sendAction);
         }
 
+        private void clearChat() {
+            int confirm = JOptionPane.showConfirmDialog(
+                mainFrame,
+                "Clear all chat history with " + remoteUser + "?",
+                "Clear Chat",
+                JOptionPane.YES_NO_OPTION
+            );
+            if (confirm == JOptionPane.YES_OPTION) {
+                txtHistory.setText("");
+                Message m = new Message();
+                m.type = Protocol.CLEAR_CHAT;
+                m.recipient = remoteUser;
+                client.sendData(gson.toJson(m).getBytes());
+            }
+        }
+
         private void sendMessage() {
             String text = txtMessage.getText().trim();
             if (!text.isEmpty()) {
@@ -431,7 +455,7 @@ public class ChatClientApp implements Application {
                 Message m = new Message();
                 m.type = Protocol.CHAT;
                 m.recipient = remoteUser;
-                m.content = text;
+                m.content = CryptoUtil.encrypt(text);
 
                 String payload = gson.toJson(m);
                 client.sendData(payload.getBytes());
@@ -449,7 +473,7 @@ public class ChatClientApp implements Application {
             if (history == null) return;
             for (Message m : history) {
                 String label = username.equals(m.sender) ? "Me" : m.sender;
-                txtHistory.append(label + ": " + m.content + "\n");
+                txtHistory.append(label + ": " + CryptoUtil.decrypt(m.content) + "\n");
             }
             txtHistory.setCaretPosition(txtHistory.getDocument().getLength());
         }

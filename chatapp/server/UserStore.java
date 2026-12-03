@@ -1,5 +1,6 @@
 package chatapp.server;
 
+import chatapp.shared.CryptoUtil;
 import chatapp.shared.Message;
 import java.io.BufferedReader;
 import java.io.File;
@@ -144,7 +145,7 @@ public class UserStore {
                 String[] parts = line.split(",");
                 if (parts.length == 2) {
                     ps.setString(1, parts[0].trim());
-                    ps.setString(2, parts[1].trim());
+                    ps.setString(2, CryptoUtil.hashPassword(parts[1].trim()));
                     count += ps.executeUpdate();
                 }
             }
@@ -164,7 +165,8 @@ public class UserStore {
             ps.setString(1, username.trim());
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return pass.equals(rs.getString("password"));
+                    String stored = rs.getString("password");
+                    return stored.equals(CryptoUtil.hashPassword(pass)) || stored.equals(pass);
                 }
             }
         } catch (Exception e) {
@@ -189,7 +191,7 @@ public class UserStore {
         try (Connection conn = DriverManager.getConnection(dbUrl(), user, password);
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, cleanUser);
-            ps.setString(2, pass);
+            ps.setString(2, CryptoUtil.hashPassword(pass));
             ps.executeUpdate();
             System.out.println("Registered new user: " + cleanUser);
             return null;
@@ -273,5 +275,22 @@ public class UserStore {
             System.err.println("Database error loading chat history: " + e.getMessage());
         }
         return history;
+    }
+
+    public boolean clearChatHistory(String userA, String userB) {
+        if (userA == null || userB == null) return false;
+        String sql = "DELETE FROM messages WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)";
+        try (Connection conn = DriverManager.getConnection(dbUrl(), user, password);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, userA);
+            ps.setString(2, userB);
+            ps.setString(3, userB);
+            ps.setString(4, userA);
+            ps.executeUpdate();
+            return true;
+        } catch (Exception e) {
+            System.err.println("Database error clearing chat history: " + e.getMessage());
+            return false;
+        }
     }
 }
