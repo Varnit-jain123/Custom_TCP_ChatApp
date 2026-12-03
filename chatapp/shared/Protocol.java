@@ -13,4 +13,5 @@ public class Protocol {
     public static final String CHAT_HISTORY = "CHAT_HISTORY";
     public static final String CLEAR_CHAT = "CLEAR_CHAT";
     public static final String CLEAR_CHAT_SUCCESS = "CLEAR_CHAT_SUCCESS";
+    public static final String FILE = "FILE";
 }

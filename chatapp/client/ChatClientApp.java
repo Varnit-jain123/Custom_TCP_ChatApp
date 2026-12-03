@@ -301,6 +301,21 @@ public class ChatClientApp implements Application {
                     }
                     cardLayout.show(chatCardPanel, fromUser);
                 });
+            } else if (msg.type.equals(Protocol.FILE)) {
+                String fromUser = msg.sender;
+                String safeName = new java.io.File(msg.fileName).getName();
+                String decryptedB64 = CryptoUtil.decrypt(msg.fileData);
+                byte[] fileBytes = Base64.getDecoder().decode(decryptedB64);
+
+                SwingUtilities.invokeLater(() -> {
+                    if (!chatPanels.containsKey(fromUser)) {
+                        ChatPanel cp = new ChatPanel(fromUser);
+                        chatPanels.put(fromUser, cp);
+                        chatCardPanel.add(cp, fromUser);
+                    }
+                    chatPanels.get(fromUser).addReceivedFile(safeName, fileBytes);
+                    cardLayout.show(chatCardPanel, fromUser);
+                });
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -389,10 +404,28 @@ public class ChatClientApp implements Application {
         });
     }
 
+    static class ReceivedFile {
+        final String fileName;
+        final byte[] data;
+
+        ReceivedFile(String fileName, byte[] data) {
+            this.fileName = fileName;
+            this.data = data;
+        }
+
+        @Override
+        public String toString() {
+            long sizeKb = Math.max(1, data.length / 1024);
+            return fileName + " (" + sizeKb + " KB)";
+        }
+    }
+
     class ChatPanel extends JPanel {
         private String remoteUser;
         private JTextArea txtHistory;
         private JTextField txtMessage;
+        private JButton btnSaveFile;
+        private java.util.List<ReceivedFile> receivedFiles = new ArrayList<>();
 
         public ChatPanel(String remoteUser) {
             this.remoteUser = remoteUser;
@@ -406,9 +439,16 @@ public class ChatClientApp implements Application {
             lblHeader.setFont(new Font("Arial", Font.BOLD, 14));
             headerPanel.add(lblHeader, BorderLayout.WEST);
 
+            JPanel headerButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+            headerButtons.setOpaque(false);
+            btnSaveFile = new JButton("Save File");
+            btnSaveFile.setEnabled(false);
+            btnSaveFile.addActionListener(e -> saveReceivedFile());
             JButton btnClear = new JButton("Clear Chat");
             btnClear.addActionListener(e -> clearChat());
-            headerPanel.add(btnClear, BorderLayout.EAST);
+            headerButtons.add(btnSaveFile);
+            headerButtons.add(btnClear);
+            headerPanel.add(headerButtons, BorderLayout.EAST);
 
             add(headerPanel, BorderLayout.NORTH);
 
@@ -420,15 +460,47 @@ public class ChatClientApp implements Application {
 
             JPanel bottomPanel = new JPanel(new BorderLayout(5, 5));
             bottomPanel.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+            JButton btnAttach = new JButton("Attach");
             txtMessage = new JTextField();
             JButton btnSend = new JButton("Send");
+            bottomPanel.add(btnAttach, BorderLayout.WEST);
             bottomPanel.add(txtMessage, BorderLayout.CENTER);
             bottomPanel.add(btnSend, BorderLayout.EAST);
             add(bottomPanel, BorderLayout.SOUTH);
 
+            btnAttach.addActionListener(e -> attachFile());
             ActionListener sendAction = e -> sendMessage();
             btnSend.addActionListener(sendAction);
             txtMessage.addActionListener(sendAction);
+        }
+
+        private void attachFile() {
+            JFileChooser chooser = new JFileChooser();
+            if (chooser.showOpenDialog(mainFrame) != JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+            java.io.File file = chooser.getSelectedFile();
+            long maxBytes = 5L * 1024 * 1024;
+            if (file.length() > maxBytes) {
+                JOptionPane.showMessageDialog(mainFrame, "File size must be 5 MB or less.");
+                return;
+            }
+            try {
+                byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
+                String encoded = Base64.getEncoder().encodeToString(bytes);
+
+                Message m = new Message();
+                m.type = Protocol.FILE;
+                m.recipient = remoteUser;
+                m.fileName = file.getName();
+                m.fileData = CryptoUtil.encrypt(encoded);
+
+                client.sendData(gson.toJson(m).getBytes());
+                long sizeKb = Math.max(1, file.length() / 1024);
+                appendMessage("Me", "[Sent file: " + file.getName() + " (" + sizeKb + " KB)]");
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(mainFrame, "Failed to send file: " + ex.getMessage());
+            }
         }
 
         private void clearChat() {
@@ -460,6 +532,45 @@ public class ChatClientApp implements Application {
                 String payload = gson.toJson(m);
                 client.sendData(payload.getBytes());
                 txtMessage.setText("");
+            }
+        }
+
+        public void addReceivedFile(String fileName, byte[] data) {
+            ReceivedFile rf = new ReceivedFile(fileName, data);
+            receivedFiles.add(rf);
+            btnSaveFile.setText("Save File (" + receivedFiles.size() + ")");
+            btnSaveFile.setEnabled(true);
+            appendMessage(remoteUser, "[Received file: " + rf + " - Click 'Save File' to download]");
+        }
+
+        private void saveReceivedFile() {
+            if (receivedFiles.isEmpty()) return;
+            ReceivedFile selected = receivedFiles.get(receivedFiles.size() - 1);
+            if (receivedFiles.size() > 1) {
+                Object choice = JOptionPane.showInputDialog(
+                    mainFrame,
+                    "Select a file to save:",
+                    "Save Received File",
+                    JOptionPane.PLAIN_MESSAGE,
+                    null,
+                    receivedFiles.toArray(),
+                    selected
+                );
+                if (choice == null) return;
+                selected = (ReceivedFile) choice;
+            }
+
+            JFileChooser chooser = new JFileChooser();
+            chooser.setSelectedFile(new java.io.File(selected.fileName));
+            if (chooser.showSaveDialog(mainFrame) != JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+            java.io.File dest = chooser.getSelectedFile();
+            try {
+                java.nio.file.Files.write(dest.toPath(), selected.data);
+                JOptionPane.showMessageDialog(mainFrame, "Saved to: " + dest.getAbsolutePath());
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(mainFrame, "Failed to save file: " + ex.getMessage());
             }
         }
 

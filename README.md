@@ -42,6 +42,11 @@ Instead of static file-only credentials, the server uses a shared MySQL store (`
 * **Dynamic Registration:** New users can sign up directly from the **Register** dialog on the login screen (`REGISTER` / `REGISTER_SUCCESS` / `REGISTER_FAIL`).
 * **Online & Offline Presence:** The sidebar displays all registered users with real-time `(online)` / `(offline)` status.
 * **Persistent Chat History & Offline Messages:** Every message is persisted in MySQL (`messages` table). Opening any user's chat loads full conversation history (`GET_HISTORY` / `CHAT_HISTORY`), and messages sent to offline users are stored for when they log back in.
+* **Clear Chat History:** Each conversation window includes a **Clear Chat** button (`CLEAR_CHAT` / `CLEAR_CHAT_SUCCESS`) to wipe conversation history from both the UI and MySQL.
+
+### 8. Data Encryption & Password Hashing (`CryptoUtil`)
+* **AES-256-GCM Message Encryption:** Messages are encrypted on the client with `AES/GCM/NoPadding` (12-byte random IV per message) before transmission over TCP and stored encrypted at rest in MySQL.
+* **SHA-256 Password Hashing:** User passwords are hashed with SHA-256 before being stored in the `users` table.
 
 ---
 
@@ -96,7 +101,7 @@ flowchart LR
 
 The codebase is modularized like a professional enterprise application:
 * **`chatapp.core`**: The low-level networking engine (`PipeLines`, `Server`, `Client`, `Job`). It doesn't know anything about "chatting"—it just guarantees bytes are moved safely.
-* **`chatapp.shared`**: Contains the protocol definitions and the JSON `Message` class used to route data cleanly.
+* **`chatapp.shared`**: Contains the protocol definitions (`Protocol`), JSON `Message` model, and `CryptoUtil` (AES-256-GCM & SHA-256).
 * **`chatapp.server`**: The application layer (`ChatServerApp`, `HeadlessChatServerApp`, `UserStore`) that manages MySQL authentication/registration, user presence, message persistence, and routing.
 * **`chatapp.client`**: The presentation layer that handles the Swing GUI, user inputs, and renders the chat boxes seamlessly on the EDT.
 

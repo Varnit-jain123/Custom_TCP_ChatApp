@@ -10,6 +10,8 @@ public class Message {
     public String password;
     public List<String> userList;
     public List<Message> history;
+    public String fileName;
+    public String fileData;
     
     // Default constructor for GSON
     public Message() {}

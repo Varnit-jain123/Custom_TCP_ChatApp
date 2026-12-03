@@ -1,6 +1,7 @@
 package chatapp.server;
 
 import chatapp.core.*;
+import chatapp.shared.CryptoUtil;
 import chatapp.shared.Protocol;
 import chatapp.shared.Message;
 import com.google.gson.Gson;
@@ -133,6 +134,19 @@ public class ChatServerApp extends JFrame implements Application {
                         msg.sender = sender; // Ensure correct sender
                         String payload = gson.toJson(msg);
                         server.sendData(toCid, payload.getBytes());
+                    }
+                }
+            } else if (msg.type.equals(Protocol.FILE)) {
+                String sender = connectionIdToUsername.get(id);
+                String toUser = msg.recipient;
+                if (sender != null && toUser != null && msg.fileName != null && msg.fileData != null) {
+                    String safeName = new File(msg.fileName).getName();
+                    userStore.saveMessage(sender, toUser, CryptoUtil.encrypt("[Sent file: " + safeName + "]"));
+                    String toCid = usernameToConnectionId.get(toUser);
+                    if (toCid != null) {
+                        msg.sender = sender;
+                        msg.fileName = safeName;
+                        server.sendData(toCid, gson.toJson(msg).getBytes());
                     }
                 }
             }
