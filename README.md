@@ -48,6 +48,11 @@ Instead of static file-only credentials, the server uses a shared MySQL store (`
 * **AES-256-GCM Message Encryption:** Messages are encrypted on the client with `AES/GCM/NoPadding` (12-byte random IV per message) before transmission over TCP and stored encrypted at rest in MySQL.
 * **SHA-256 Password Hashing:** User passwords are hashed with SHA-256 before being stored in the `users` table.
 
+### 9. Encrypted File & Image Sharing (Lightweight Transfer)
+* **Attach & Send (up to 5 MB):** Users can attach files or images via the **Attach** button; payloads are Base64-encoded and AES-256-GCM encrypted over TCP (`FILE`).
+* **Lightweight MySQL Footprint:** Binary file data is streamed directly to online recipients rather than bloating MySQL, while only a compact encrypted `[Sent file: ...]` log is saved in chat history.
+* **Manual Save Location:** Received files are held in memory until the recipient clicks **Save File** to choose their preferred folder via `JFileChooser`.
+
 ---
 
 ## ☁️ Live on the Cloud (AWS)
